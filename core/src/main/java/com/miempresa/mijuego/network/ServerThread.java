@@ -165,7 +165,8 @@ public class ServerThread extends Thread {
 
             case "Reinforce": { // Reinforce:<pais>
                 if (parts.length >= 2) {
-                    serverController.onReinforce(client.getNum(), parts[1]);
+                    int pid = clients.get(index).getNum();
+                    serverController.onReinforce(pid, parts[1]);
                 } else {
                     sendMessage("Error:Reinforce-malformado", packet.getAddress(), packet.getPort());
                 }
@@ -220,8 +221,12 @@ public class ServerThread extends Thread {
     public void sendPhase(String faseName)    { sendMessageToAll("Phase:" + faseName); }
     public void sendPais(String name, int ownerId, int tropas) { sendMessageToAll("Pais:" + name + ":" + ownerId + ":" + tropas); }
     public void sendInfo(String msg)          { sendMessageToAll("Info:" + msg); }
-    public void sendEndGame(int winnerId)     { sendMessageToAll("EndGame:" + winnerId); }
 
+    public void sendEndGame(int winnerId) {
+        String msg = "EndGame:" + winnerId;
+        System.out.println("[SERVER] Enviando " + msg);
+        sendMessageToAll(msg);
+    }
     public void sendErrorTo(int playerId, String msg) {
         for (Client c : clients) if (c.getNum() == playerId) {
             sendMessage("Error:" + msg, c.getIp(), c.getPort());

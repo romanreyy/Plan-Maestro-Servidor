@@ -10,7 +10,7 @@ import java.util.Random;
 
 public class Batalla {
 
-    private final GameState state;
+    private final GameState state;          // GameState del SERVIDOR
     private final Pais atacante;
     private final Pais defensor;
     private final Jugador jugadorAtacante;
@@ -38,7 +38,7 @@ public class Batalla {
         if (atacante.getTropas() <= 1) return false;
         if (atacante.puedeAtacarA(defensor)) return true;
 
-        // 🌊 Marinero Papá
+        // 🌊 Marinero Papá: permite atacar no-adjacente 1 vez por ronda
         if (jugadorAtacante.tienePersonaje() &&
             "El Marinero Papá".equals(jugadorAtacante.getPersonajeSeleccionado().getNombre()) &&
             jugadorAtacante.habilidadLista(state.getNumeroRonda())) {
@@ -54,24 +54,24 @@ public class Batalla {
 
     public String ejecutarBatalla() {
 
-        // 💥 Pibe Piola
+        // 💥 Pibe Piola: conquista directa del destino
         if (jugadorAtacante.tienePersonaje() &&
             "El Pibe Piola".equals(jugadorAtacante.getPersonajeSeleccionado().getNombre()) &&
             jugadorAtacante.habilidadLista(state.getNumeroRonda())) {
 
             jugadorAtacante.consumirHabilidad(state.getNumeroRonda());
-            defensor.setPropietario(jugadorAtacante);
+
+            // mover 1 tropa al destino y transferir propiedad usando el método centralizado
             defensor.setTropas(1);
             atacante.agregarTropas(-1);
-            jugadorDefensor.getPaisesControlados().remove(defensor);
-            jugadorAtacante.getPaisesControlados().add(defensor);
+            state.transferirPais(defensor, jugadorAtacante);
 
             return "💥 " + jugadorAtacante.getNombre() +
                 " usa 'Golpe Maestro' y conquista directamente " +
                 defensor.getNombre() + " sin pelear!";
         }
 
-        // ⚙️ Ratón del Grupo
+        // ⚙️ Ratón del Grupo: el defensor solo defiende con 1
         if (jugadorAtacante.tienePersonaje() &&
             "El Ratón del Grupo".equals(jugadorAtacante.getPersonajeSeleccionado().getNombre()) &&
             jugadorAtacante.habilidadLista(state.getNumeroRonda())) {
@@ -94,7 +94,7 @@ public class Batalla {
         List<Integer> tiradasAtacante = tirarDados(dadosAtacante);
         List<Integer> tiradasDefensor = tirarDados(dadosDefensor);
 
-        // 🃏 Mentiroso Rey
+        // 🃏 Mentiroso Rey: sube el dado más bajo del atacante a 6
         if (jugadorAtacante.tienePersonaje() &&
             "El Mentiroso Rey".equals(jugadorAtacante.getPersonajeSeleccionado().getNombre()) &&
             jugadorAtacante.habilidadLista(state.getNumeroRonda()) &&
@@ -114,7 +114,7 @@ public class Batalla {
                 " usa 'Mentira Perfecta': su dado más bajo pasa a 6.");
         }
 
-        // 💰 Villero: Robo Estratégico
+        // 💰 El Villero: intercambia su menor por el mayor del defensor
         if (jugadorAtacante.tienePersonaje() &&
             "El Villero".equals(jugadorAtacante.getPersonajeSeleccionado().getNombre()) &&
             jugadorAtacante.habilidadLista(state.getNumeroRonda()) &&
@@ -133,7 +133,7 @@ public class Batalla {
                 " del defensor y le da su dado " + minAtq + ".");
         }
 
-        // Ordenamos después de habilidades
+        // Ordenar luego de aplicar habilidades
         tiradasAtacante.sort(Collections.reverseOrder());
         tiradasDefensor.sort(Collections.reverseOrder());
 
@@ -165,12 +165,13 @@ public class Batalla {
         resultado.append(" - ").append(jugadorDefensor.getNombre())
             .append(" perdió ").append(bajasDefensor).append(" tropas.\n");
 
+        // Conquista: transferir siempre vía GameState
         if (defensor.getTropas() <= 0) {
-            defensor.setPropietario(jugadorAtacante);
+            // mover 1 tropa al destino y transferir la propiedad de forma centralizada
             defensor.setTropas(1);
             atacante.agregarTropas(-1);
-            jugadorDefensor.getPaisesControlados().remove(defensor);
-            jugadorAtacante.getPaisesControlados().add(defensor);
+            state.transferirPais(defensor, jugadorAtacante);
+
             resultado.append("🏴‍☠️ ").append(jugadorAtacante.getNombre())
                 .append(" conquistó ").append(defensor.getNombre()).append("!\n");
         }
@@ -180,8 +181,9 @@ public class Batalla {
 
     private List<Integer> tirarDados(int cantidad) {
         List<Integer> resultados = new ArrayList<>();
-        for (int i = 0; i < cantidad; i++)
+        for (int i = 0; i < cantidad; i++) {
             resultados.add(random.nextInt(6) + 1);
+        }
         return resultados;
     }
 }

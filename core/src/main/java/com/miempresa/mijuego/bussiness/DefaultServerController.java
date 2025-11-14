@@ -1,7 +1,9 @@
 package com.miempresa.mijuego.bussiness;
 
+import com.miempresa.mijuego.config.ObjetivoRegistry;
 import com.miempresa.mijuego.config.PaisRegistry;
 import com.miempresa.mijuego.model.dto.Jugador;
+import com.miempresa.mijuego.model.dto.Objetivo;
 import com.miempresa.mijuego.model.dto.Pais;
 import com.miempresa.mijuego.model.enums.FaseJuegoEnum;
 import com.miempresa.mijuego.network.ServerThread;
@@ -22,6 +24,8 @@ public class DefaultServerController implements GameController {
     private ServerThread io;         // IO de red (UDP)
     private GameState state;         // Estado del juego (autoridad)
     private final List<Jugador> jugadores = new ArrayList<>(3);
+    private boolean gameOverAnunciado = false;
+
 
     // --- Constructores ---
     /** Si aún no tenés el ServerThread, podés usar este y luego llamar a setIO(...) */
@@ -70,8 +74,15 @@ public class DefaultServerController implements GameController {
     public void startGameIfReady() {
         state = new GameState(new ArrayList<>(jugadores), 0);
 
-        // 1) Asignar mapa en el servidor (único dueño por país)
-        List<Pais> todos = new ArrayList<>(PaisRegistry.getInstance().getPaises()); // <-- usa tu registry real
+        // Asignar objetivos (sin repetir)
+        List<Objetivo> pool = new ArrayList<>(ObjetivoRegistry.getInstance().getObjetivos());
+        Collections.shuffle(pool);
+        for (int i = 0; i < state.getJugadores().size(); i++) {
+            state.getJugadores().get(i).asignarObjetivo(pool.get(i % pool.size()));
+        }
+
+        // Repartir países
+        List<Pais> todos = new ArrayList<>(PaisRegistry.getInstance().getPaises());
         Collections.shuffle(todos);
         int idx = 0;
         for (Pais p : todos) {
@@ -82,15 +93,12 @@ public class DefaultServerController implements GameController {
             idx = (idx + 1) % state.getJugadores().size();
         }
 
-        // 2) Publicar estado inicial a todos
-        publicarEstado(); // recorre todos y hace sendPais(name, ownerId, tropas)
+        publicarEstado();
 
-        // 3) Comenzar partida
         io.sendPhase(FaseJuegoEnum.COLOCACION_INICIAL.name());
         io.sendTurn(1);
 
-        // chequear por las dudas
-        checkAndAnnounceWinner();
+        checkAndAnnounceWinner(); // por si acaso
     }
 
     // ===============================================================
@@ -109,24 +117,20 @@ public class DefaultServerController implements GameController {
         }
     }
 
-    private void checkAndAnnounceWinner() {
-        if (state == null) return;
-        state.recheckVictoria();
-        if (state.hayGanador()) {
-            int winnerId = state.getJugadores().indexOf(state.getGanador()) + 1;
-            io.sendPhase(FaseJuegoEnum.FIN_PARTIDA.name()); // opcional, por si querés sincronizar fase
-            io.sendEndGame(winnerId);                       // <-- esto dispara el overlay del cliente
-        }
-    }
-
     // ===========================
     // = Acciones de los players =
     // ===========================
 
     @Override
     public void onClick(int playerId, String paisNombre) {
+
         ensureIO();
         validarEstadoIniciado();
+
+        if (gameOverAnunciado || state.hayGanador()) {
+            io.sendErrorTo(playerId, "Partida-finalizada");
+            return;
+        }
 
         // Solo válido en colocación inicial
         if (state.getFase() != FaseJuegoEnum.COLOCACION_INICIAL) {
@@ -169,6 +173,11 @@ public class DefaultServerController implements GameController {
         ensureIO();
         validarEstadoIniciado();
 
+        if (gameOverAnunciado || state.hayGanador()) {
+            io.sendErrorTo(playerId, "Partida-finalizada");
+            return;
+        }
+
         if (state.getFase() != FaseJuegoEnum.AGRUPAR) {
             io.sendErrorTo(playerId, "No es fase de refuerzo (AGRUPAR)");
             return;
@@ -193,10 +202,18 @@ public class DefaultServerController implements GameController {
 
         int ownerId = state.getJugadores().indexOf(p.getPropietario()) + 1;
         io.sendPais(p.getNombre(), ownerId, p.getTropas());
+
+        checkAndAnnounceWinner();
     }
 
     @Override
     public void onEndTurn(int playerId) {
+
+        if (gameOverAnunciado || state.hayGanador()) {
+            io.sendErrorTo(playerId, "Partida-finalizada");
+            return;
+        }
+
         // Decide en base a la fase actual del estado
         if (state == null) return;
         switch (state.getFase()) {
@@ -220,35 +237,46 @@ public class DefaultServerController implements GameController {
         ensureIO();
         validarEstadoIniciado();
 
+        if (gameOverAnunciado || state.hayGanador()) {
+            io.sendErrorTo(playerId, "Partida-finalizada");
+            return;
+        }
+
         if (state.getFase() != FaseJuegoEnum.ATAQUE) {
-            io.sendErrorTo(playerId, "No es fase de ATAQUE"); return;
+            io.sendErrorTo(playerId, "No es fase de ATAQUE");
+            return;
         }
         if ((state.getIndiceTurno() + 1) != playerId) {
-            io.sendErrorTo(playerId, "No es tu turno"); return;
+            io.sendErrorTo(playerId, "No es tu turno");
+            return;
         }
 
         Pais origen = buscarPais(from);
         Pais destino = buscarPais(to);
         if (origen == null || destino == null) {
-            io.sendErrorTo(playerId, "País inválido"); return;
+            io.sendErrorTo(playerId, "País inválido");
+            return;
         }
         if (origen.getPropietario() != state.getJugadorActual()) {
-            io.sendErrorTo(playerId, "El origen no es tuyo"); return;
+            io.sendErrorTo(playerId, "El origen no es tuyo");
+            return;
         }
         if (destino.getPropietario() == state.getJugadorActual()) {
-            io.sendErrorTo(playerId, "El destino es tuyo"); return;
+            io.sendErrorTo(playerId, "El destino es tuyo");
+            return;
         }
         if (!origen.puedeAtacarA(destino)) {
-            io.sendErrorTo(playerId, "No son limítrofes"); return;
+            io.sendErrorTo(playerId, "No son limítrofes");
+            return;
         }
         if (origen.getTropas() <= 1) {
-            io.sendErrorTo(playerId, "Necesitás al menos 2 tropas para atacar"); return;
+            io.sendErrorTo(playerId, "Necesitás al menos 2 tropas para atacar");
+            return;
         }
 
         String resultado = state.atacar(origen, destino);
         io.sendInfo(resultado);
 
-        // Emitir ambos países post batalla
         io.sendPais(origen.getNombre(),
             state.getJugadores().indexOf(origen.getPropietario()) + 1,
             origen.getTropas());
@@ -257,14 +285,8 @@ public class DefaultServerController implements GameController {
             state.getJugadores().indexOf(destino.getPropietario()) + 1,
             destino.getTropas());
 
-        // ¿Ganó alguien?
-        if (state.hayGanador()) {
-            int winnerId = state.getJugadores().indexOf(state.getGanador()) + 1;
-            io.sendEndGame(winnerId);
-        }
-
-
-        // NUEVO/REAFIRMAR: chequear al final
+        // 🔥 NADA de mandar EndGame acá a mano.
+        // Dejá TODO el manejo de victoria en este helper:
         checkAndAnnounceWinner();
     }
 
@@ -272,6 +294,11 @@ public class DefaultServerController implements GameController {
     public void onGroup(int playerId, String from, String to) {
         ensureIO();
         validarEstadoIniciado();
+
+        if (gameOverAnunciado || state.hayGanador()) {
+            io.sendErrorTo(playerId, "Partida-finalizada");
+            return;
+        }
 
         // Por tu protocolo actual, el cliente agrupa durante ATAQUE
         if (state.getFase() != FaseJuegoEnum.ATAQUE) {
@@ -313,6 +340,11 @@ public class DefaultServerController implements GameController {
         ensureIO();
         validarEstadoIniciado();
 
+        if (gameOverAnunciado || state.hayGanador()) {
+            io.sendErrorTo(playerId, "Partida-finalizada");
+            return;
+        }
+
         if ((state.getIndiceTurno() + 1) != playerId) {
             io.sendErrorTo(playerId, "No es tu turno"); return;
         }
@@ -333,6 +365,11 @@ public class DefaultServerController implements GameController {
     public void onEndGroup(int playerId) {
         ensureIO();
         validarEstadoIniciado();
+
+        if (gameOverAnunciado || state.hayGanador()) {
+            io.sendErrorTo(playerId, "Partida-finalizada");
+            return;
+        }
 
         if ((state.getIndiceTurno() + 1) != playerId) {
             io.sendErrorTo(playerId, "No es tu turno"); return;
@@ -375,6 +412,19 @@ public class DefaultServerController implements GameController {
                 io.sendPais(p.getNombre(), ownerId, p.getTropas());
             }
         }
+    }
+
+    private void checkAndAnnounceWinner() {
+        if (state == null || gameOverAnunciado) return;
+
+        state.recheckVictoria();
+        if (state.hayGanador()) {
+            int winnerId = state.getJugadores().indexOf(state.getGanador()) + 1;
+            io.sendPhase(FaseJuegoEnum.FIN_PARTIDA.name());
+            io.sendEndGame(winnerId);
+            gameOverAnunciado = true;
+        }
+        System.out.println("[SERVER] checkAndAnnounceWinner -> hayGanador=" + state.hayGanador());
     }
 
     /** Busca un país por nombre recorriendo las listas de los jugadores. */

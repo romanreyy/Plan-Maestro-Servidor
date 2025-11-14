@@ -236,7 +236,8 @@ public class GameState {
             if (obj != null && obj.estaCumplido(j, this)) {
                 ganador = j;
                 fase = FaseJuegoEnum.FIN_PARTIDA;
-                System.out.println("🏆 ¡" + j.getNombre() + " cumplió su objetivo (" + obj.getNombre() + ")!");
+                System.out.println("[SERVER] evaluando victoria...");
+                System.out.println("[SERVER] ¡" + j.getNombre() + " cumplió su objetivo (" + obj.getNombre() + ")!");
                 break;
             }
         }
@@ -244,6 +245,17 @@ public class GameState {
 
     public void recheckVictoria() {
         evaluarVictoria(); // ya setea ganador y fase = FIN_PARTIDA si corresponde
+    }
+
+    public void transferirPais(Pais p, Jugador nuevoDueno) {
+        Jugador anterior = p.getPropietario();
+        if (anterior != null) {
+            anterior.getPaisesControlados().remove(p);
+        }
+        p.setPropietario(nuevoDueno);
+        if (nuevoDueno != null && !nuevoDueno.getPaisesControlados().contains(p)) {
+            nuevoDueno.getPaisesControlados().add(p);
+        }
     }
 
     public void forzarFase(FaseJuegoEnum nuevaFase) {

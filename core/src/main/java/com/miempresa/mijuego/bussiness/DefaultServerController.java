@@ -1,10 +1,13 @@
 package com.miempresa.mijuego.bussiness;
 
+import com.badlogic.gdx.Gdx;
 import com.miempresa.mijuego.config.ObjetivoRegistry;
 import com.miempresa.mijuego.config.PaisRegistry;
+import com.miempresa.mijuego.config.PersonajeRegistry;
 import com.miempresa.mijuego.model.dto.Jugador;
 import com.miempresa.mijuego.model.dto.Objetivo;
 import com.miempresa.mijuego.model.dto.Pais;
+import com.miempresa.mijuego.model.dto.Personaje;
 import com.miempresa.mijuego.model.enums.FaseJuegoEnum;
 import com.miempresa.mijuego.network.ServerThread;
 
@@ -72,6 +75,15 @@ public class DefaultServerController implements GameController {
 
     @Override
     public void startGameIfReady() {
+        // 🔁 reset de flags de partida anterior
+        gameOverAnunciado = false;
+
+        // 🔁 limpiar lista de países de cada jugador (por las dudas)
+        for (Jugador j : jugadores) {
+            j.setPaisesControlados(new ArrayList<>());  // usás tu setter
+        }
+
+        // nuevo GameState fresquito
         state = new GameState(new ArrayList<>(jugadores), 0);
 
         // Asignar objetivos (sin repetir)
@@ -81,7 +93,7 @@ public class DefaultServerController implements GameController {
             state.getJugadores().get(i).asignarObjetivo(pool.get(i % pool.size()));
         }
 
-        // Repartir países
+        // Repartir países de cero
         List<Pais> todos = new ArrayList<>(PaisRegistry.getInstance().getPaises());
         Collections.shuffle(todos);
         int idx = 0;
@@ -93,12 +105,13 @@ public class DefaultServerController implements GameController {
             idx = (idx + 1) % state.getJugadores().size();
         }
 
+        // Mandar estado inicial a todos
         publicarEstado();
-
         io.sendPhase(FaseJuegoEnum.COLOCACION_INICIAL.name());
         io.sendTurn(1);
 
-        checkAndAnnounceWinner(); // por si acaso
+        // por si alguno arranca ya cumpliendo objetivo (raro, pero bueno)
+        checkAndAnnounceWinner();
     }
 
     // ===============================================================
@@ -387,6 +400,29 @@ public class DefaultServerController implements GameController {
         checkAndAnnounceWinner();
     }
 
+    // IMPORTANTE: método nuevo en GameController y DefaultServerController
+    public void onSetPersonaje(int playerId, String nombrePersonaje) {
+        // playerId viene 1..3
+        if (playerId < 1 || playerId > jugadores.size()) {
+            System.err.println("[ServerController] playerId inválido en onSetPersonaje: " + playerId);
+            return;
+        }
+
+        // Obtenemos el personaje desde el registry
+        Personaje pj = PersonajeRegistry.getInstance().crearPorNombre(nombrePersonaje);
+        if (pj == null) {
+            System.err.println("[ServerController] Personaje no encontrado: " + nombrePersonaje);
+            return;
+        }
+
+        // OJO: usamos la lista local 'jugadores', no 'state'
+        Jugador j = jugadores.get(playerId - 1);
+        j.asignarPersonaje(pj);
+
+        System.out.println("[ServerController] Jugador " + playerId +
+            " seleccionó personaje: " + pj.getNombre());
+    }
+
     // =================
     // =   Helpers     =
     // =================
@@ -423,8 +459,14 @@ public class DefaultServerController implements GameController {
             io.sendPhase(FaseJuegoEnum.FIN_PARTIDA.name());
             io.sendEndGame(winnerId);
             gameOverAnunciado = true;
+
+            // 🔴 IMPORTANTE: dejar listo para una nueva partida
+            // 1) desconectamos a todos los clientes
+            io.disconnectClients();      // <- este método ya existe en tu ServerThread
+
+            // 2) reseteamos el estado
+            state = null;
         }
-        System.out.println("[SERVER] checkAndAnnounceWinner -> hayGanador=" + state.hayGanador());
     }
 
     /** Busca un país por nombre recorriendo las listas de los jugadores. */

@@ -54,6 +54,9 @@ public class Batalla {
 
     public String ejecutarBatalla() {
 
+        // Vamos acumulando TODO el relato acá
+        StringBuilder resultado = new StringBuilder();
+
         // 💥 Pibe Piola: conquista directa del destino
         if (jugadorAtacante.tienePersonaje() &&
             "El Pibe Piola".equals(jugadorAtacante.getPersonajeSeleccionado().getNombre()) &&
@@ -66,9 +69,13 @@ public class Batalla {
             atacante.agregarTropas(-1);
             state.transferirPais(defensor, jugadorAtacante);
 
-            return "💥 " + jugadorAtacante.getNombre() +
-                " usa 'Golpe Maestro' y conquista directamente " +
-                defensor.getNombre() + " sin pelear!";
+            resultado.append("💥 ")
+                .append(jugadorAtacante.getNombre())
+                .append(" usa 'Golpe Maestro' y conquista directamente ")
+                .append(defensor.getNombre())
+                .append(" sin pelear!");
+
+            return resultado.toString();
         }
 
         // ⚙️ Ratón del Grupo: el defensor solo defiende con 1
@@ -76,11 +83,14 @@ public class Batalla {
             "El Ratón del Grupo".equals(jugadorAtacante.getPersonajeSeleccionado().getNombre()) &&
             jugadorAtacante.habilidadLista(state.getNumeroRonda())) {
 
-            System.out.println("🧀 " + jugadorAtacante.getNombre() +
-                " activa 'Ahorro Forzoso': " +
-                defensor.getNombre() + " solo podrá defender con 1 tropa.");
             defensor.setTropas(1);
             jugadorAtacante.consumirHabilidad(state.getNumeroRonda());
+
+            resultado.append("🧀 ")
+                .append(jugadorAtacante.getNombre())
+                .append(" activa 'Ahorro Forzoso': ")
+                .append(defensor.getNombre())
+                .append(" solo podrá defender con 1 tropa.\n");
         }
 
         // ⚔️ Batalla normal
@@ -110,8 +120,10 @@ public class Batalla {
             }
             tiradasAtacante.set(idxMin, 6);
             jugadorAtacante.consumirHabilidad(state.getNumeroRonda());
-            System.out.println("🃏 " + jugadorAtacante.getNombre() +
-                " usa 'Mentira Perfecta': su dado más bajo pasa a 6.");
+
+            resultado.append("🃏 ")
+                .append(jugadorAtacante.getNombre())
+                .append(" usa 'Mentira Perfecta': su dado más bajo pasa a 6.\n");
         }
 
         // 💰 El Villero: intercambia su menor por el mayor del defensor
@@ -128,21 +140,39 @@ public class Batalla {
 
             jugadorAtacante.consumirHabilidad(state.getNumeroRonda());
 
-            System.out.println("💰 " + jugadorAtacante.getNombre() +
-                " usa 'Robo Estratégico': roba el dado " + maxDef +
-                " del defensor y le da su dado " + minAtq + ".");
+            resultado.append("💰 ")
+                .append(jugadorAtacante.getNombre())
+                .append(" usa 'Robo Estratégico': roba el dado ")
+                .append(maxDef)
+                .append(" del defensor y le da su dado ")
+                .append(minAtq)
+                .append(".\n");
         }
 
         // Ordenar luego de aplicar habilidades
         tiradasAtacante.sort(Collections.reverseOrder());
         tiradasDefensor.sort(Collections.reverseOrder());
 
-        System.out.println("🎯 " + jugadorAtacante.getNombre() + " ataca desde " +
-            atacante.getNombre() + " (" + atacante.getTropas() + " tropas)");
-        System.out.println("🛡️ " + jugadorDefensor.getNombre() + " defiende en " +
-            defensor.getNombre() + " (" + defensor.getTropas() + " tropas)");
-        System.out.println("Dados atacante: " + tiradasAtacante);
-        System.out.println("Dados defensor: " + tiradasDefensor);
+        // Cabecera de la batalla + dados
+        resultado.append("🎯 ")
+            .append(jugadorAtacante.getNombre())
+            .append(" ataca desde ")
+            .append(atacante.getNombre())
+            .append(" (").append(atacante.getTropas()).append(" tropas)\n");
+
+        resultado.append("🛡️ ")
+            .append(jugadorDefensor.getNombre())
+            .append(" defiende en ")
+            .append(defensor.getNombre())
+            .append(" (").append(defensor.getTropas()).append(" tropas)\n");
+
+        resultado.append("🎲 Dados atacante: ")
+            .append(tiradasAtacante)
+            .append("\n");
+
+        resultado.append("🛡️ Dados defensor: ")
+            .append(tiradasDefensor)
+            .append("\n\n");
 
         int comparaciones = Math.min(dadosAtacante, dadosDefensor);
         int bajasAtacante = 0;
@@ -158,8 +188,7 @@ public class Batalla {
         atacante.agregarTropas(-bajasAtacante);
         defensor.agregarTropas(-bajasDefensor);
 
-        StringBuilder resultado = new StringBuilder();
-        resultado.append("\n⚔️  Resultado de la batalla:\n");
+        resultado.append("⚔️  Resultado de la batalla:\n");
         resultado.append(" - ").append(jugadorAtacante.getNombre())
             .append(" perdió ").append(bajasAtacante).append(" tropas.\n");
         resultado.append(" - ").append(jugadorDefensor.getNombre())
@@ -167,13 +196,15 @@ public class Batalla {
 
         // Conquista: transferir siempre vía GameState
         if (defensor.getTropas() <= 0) {
-            // mover 1 tropa al destino y transferir la propiedad de forma centralizada
             defensor.setTropas(1);
             atacante.agregarTropas(-1);
             state.transferirPais(defensor, jugadorAtacante);
 
-            resultado.append("🏴‍☠️ ").append(jugadorAtacante.getNombre())
-                .append(" conquistó ").append(defensor.getNombre()).append("!\n");
+            resultado.append("🏴‍☠️ ")
+                .append(jugadorAtacante.getNombre())
+                .append(" conquistó ")
+                .append(defensor.getNombre())
+                .append("!\n");
         }
 
         return resultado.toString();

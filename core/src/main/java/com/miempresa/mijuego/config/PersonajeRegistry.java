@@ -67,4 +67,18 @@ public class PersonajeRegistry {
     public List<Personaje> getPersonajes() {
         return personajes;
     }
+
+    public Personaje crearPorNombre(String nombre) {
+        if (nombre == null) return null;
+
+        for (Personaje p : personajes) {
+            if (p.getNombre() != null &&
+                p.getNombre().equalsIgnoreCase(nombre)) {
+                return p; // ✔️ OK: Personaje es INMUTABLE
+            }
+        }
+
+        System.err.println("[PersonajeRegistry] No se encontró personaje con nombre: " + nombre);
+        return null;
+    }
 }

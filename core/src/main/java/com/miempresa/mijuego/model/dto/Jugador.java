@@ -130,4 +130,8 @@ public class Jugador {
         List<Pais> seleccion = new ArrayList<>(pool.subList(0, cantidad));
         jugador.asignarPaises(seleccion);
     }
+
+    public void setPaisesControlados(List<Pais> paises) {
+        this.paisesControlados = (paises != null) ? paises : new ArrayList<>();
+    }
 }

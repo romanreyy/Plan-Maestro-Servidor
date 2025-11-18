@@ -163,6 +163,17 @@ public class ServerThread extends Thread {
                 break;
             }
 
+            case "Personaje": {
+                // Personaje:<Nombre del personaje>
+                if (parts.length >= 2) {
+                    String nombrePers = parts[1];
+                    serverController.onSetPersonaje(client.getNum(), nombrePers);
+                } else {
+                    sendMessage("Error:Personaje-malformado", packet.getAddress(), packet.getPort());
+                }
+                break;
+            }
+
             case "Reinforce": { // Reinforce:<pais>
                 if (parts.length >= 2) {
                     int pid = clients.get(index).getNum();

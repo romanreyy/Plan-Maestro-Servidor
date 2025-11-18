@@ -13,4 +13,5 @@ public interface GameController {
     void onEndGroup(int playerId);    // "EndGroup:<pid>"
     void onEndTurn(int playerId);
     void onReinforce(int playerId, String pais);
+    void onSetPersonaje(int playerId, String nombrePersonaje);
 }

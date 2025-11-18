@@ -16,77 +16,56 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Controlador del lado servidor.
- * - Mantiene la fuente de verdad del juego (GameState)
- * - Valida acciones de los clientes
- * - Emite broadcasts con cambios (Turn, Phase, Pais, Info, EndGame, Error)
- */
+
 public class DefaultServerController implements GameController {
 
-    private ServerThread io;         // IO de red (UDP)
-    private GameState state;         // Estado del juego (autoridad)
+    private ServerThread io;
+    private GameState state;// Estado del juego
     private final List<Jugador> jugadores = new ArrayList<>(3);
     private boolean gameOverAnunciado = false;
 
 
-    // --- Constructores ---
-    /** Si aún no tenés el ServerThread, podés usar este y luego llamar a setIO(...) */
     public DefaultServerController() {
         prepararPlaceholdersJugadores();
     }
 
-    /** Constructor típico: inyectás el IO en el arranque. */
     public DefaultServerController(ServerThread io) {
         this.io = io;
         prepararPlaceholdersJugadores();
     }
 
-    /** Permite inyectar el IO después (si usaste el ctor vacío). */
     public void setIO(ServerThread io) {
         this.io = io;
     }
 
     private void prepararPlaceholdersJugadores() {
-        // Nombres provisorios; podés reasignarlos cuando se conecten
         jugadores.add(new Jugador("Jugador 1"));
         jugadores.add(new Jugador("Jugador 2"));
         jugadores.add(new Jugador("Jugador 3"));
     }
 
-    // ======================
-    // = Ciclo de conexión =
-    // ======================
-
     @Override
     public void onClientConnected(int playerId) {
         ensureIO();
         io.sendInfo("Jugador " + playerId + " conectado");
-        // Si querés, podés asignar aquí personajes/objetivos iniciales según playerId.
-        // (No es obligatorio para que funcione la red)
     }
 
     @Override
     public void onClientDisconnected(int playerId) {
         ensureIO();
         io.sendInfo("Jugador " + playerId + " desconectado");
-        // Política a gusto: terminar partida, pausar, permitir reconexión, etc.
     }
 
     @Override
     public void startGameIfReady() {
-        // 🔁 reset de flags de partida anterior
         gameOverAnunciado = false;
 
-        // 🔁 limpiar lista de países de cada jugador (por las dudas)
         for (Jugador j : jugadores) {
             j.setPaisesControlados(new ArrayList<>());  // usás tu setter
         }
 
-        // nuevo GameState fresquito
         state = new GameState(new ArrayList<>(jugadores), 0);
 
-        // Asignar objetivos (sin repetir)
         List<Objetivo> pool = new ArrayList<>(ObjetivoRegistry.getInstance().getObjetivos());
         Collections.shuffle(pool);
         for (int i = 0; i < state.getJugadores().size(); i++) {
@@ -110,13 +89,9 @@ public class DefaultServerController implements GameController {
         io.sendPhase(FaseJuegoEnum.COLOCACION_INICIAL.name());
         io.sendTurn(1);
 
-        // por si alguno arranca ya cumpliendo objetivo (raro, pero bueno)
         checkAndAnnounceWinner();
     }
 
-    // ===============================================================
-// 🔄 MÉTODO PARA SINCRONIZAR EL ESTADO COMPLETO DEL MAPA
-// ===============================================================
     private void publicarEstado() {
         if (state == null || io == null) return;
 
@@ -130,9 +105,7 @@ public class DefaultServerController implements GameController {
         }
     }
 
-    // ===========================
-    // = Acciones de los players =
-    // ===========================
+    //ACCIONES
 
     @Override
     public void onClick(int playerId, String paisNombre) {
@@ -177,7 +150,6 @@ public class DefaultServerController implements GameController {
         // Comparar cambios de fase/turno y avisar
         notificarCambioFaseYTurno(faseAntes, turnoAntes);
 
-        // nuevo: por si algún objetivo depende de "cantidad de países"
         checkAndAnnounceWinner();
     }
 
@@ -231,7 +203,7 @@ public class DefaultServerController implements GameController {
         if (state == null) return;
         switch (state.getFase()) {
             case ATAQUE:
-                // cerrar ATAQUE para este jugador → pasa a AGRUPAR
+                // cerrar ATAQUE para este jugador pasa a AGRUPAR
                 onEndAttack(playerId);
                 break;
             case AGRUPAR:
@@ -239,7 +211,7 @@ public class DefaultServerController implements GameController {
                 onEndGroup(playerId);
                 break;
             default:
-                // en otras fases, por ahora ignoramos
+                // en otras fases
                 io.sendInfo("EndTurn ignorado en fase " + state.getFase());
         }
     }
@@ -298,8 +270,6 @@ public class DefaultServerController implements GameController {
             state.getJugadores().indexOf(destino.getPropietario()) + 1,
             destino.getTropas());
 
-        // 🔥 NADA de mandar EndGame acá a mano.
-        // Dejá TODO el manejo de victoria en este helper:
         checkAndAnnounceWinner();
     }
 
@@ -335,7 +305,7 @@ public class DefaultServerController implements GameController {
             io.sendErrorTo(playerId, "El origen necesita al menos 2 tropas"); return;
         }
 
-        // Mover SIEMPRE 1 tropa (según tu UX actual)
+        // Mover SIEMPRE 1 tropa
         origen.agregarTropas(-1);
         destino.agregarTropas(1);
 
@@ -400,9 +370,7 @@ public class DefaultServerController implements GameController {
         checkAndAnnounceWinner();
     }
 
-    // IMPORTANTE: método nuevo en GameController y DefaultServerController
     public void onSetPersonaje(int playerId, String nombrePersonaje) {
-        // playerId viene 1..3
         if (playerId < 1 || playerId > jugadores.size()) {
             System.err.println("[ServerController] playerId inválido en onSetPersonaje: " + playerId);
             return;
@@ -415,7 +383,6 @@ public class DefaultServerController implements GameController {
             return;
         }
 
-        // OJO: usamos la lista local 'jugadores', no 'state'
         Jugador j = jugadores.get(playerId - 1);
         j.asignarPersonaje(pj);
 
@@ -423,9 +390,6 @@ public class DefaultServerController implements GameController {
             " seleccionó personaje: " + pj.getNombre());
     }
 
-    // =================
-    // =   Helpers     =
-    // =================
 
     private void notificarCambioFaseYTurno(FaseJuegoEnum faseAntes, int turnoAntes) {
         // Aviso de cambio de fase
@@ -439,7 +403,7 @@ public class DefaultServerController implements GameController {
         }
     }
 
-    /** Recorre los países que posee cada jugador y emite su estado. */
+    //Recorre los países que posee cada jugador y emite su estado.
     private void publicarEstadoCompleto() {
         for (Jugador j : state.getJugadores()) {
             if (j.getPaisesControlados() == null) continue;
@@ -460,16 +424,16 @@ public class DefaultServerController implements GameController {
             io.sendEndGame(winnerId);
             gameOverAnunciado = true;
 
-            // 🔴 IMPORTANTE: dejar listo para una nueva partida
+
             // 1) desconectamos a todos los clientes
-            io.disconnectClients();      // <- este método ya existe en tu ServerThread
+            io.disconnectClients();
 
             // 2) reseteamos el estado
             state = null;
         }
     }
 
-    /** Busca un país por nombre recorriendo las listas de los jugadores. */
+    // Busca un país por nombre recorriendo las listas de los jugadores.
     private Pais buscarPais(String nombre) {
         if (nombre == null) return null;
         for (Jugador j : state.getJugadores()) {
@@ -478,8 +442,6 @@ public class DefaultServerController implements GameController {
                 if (nombre.equalsIgnoreCase(p.getNombre())) return p;
             }
         }
-        // Si más adelante agregás un repositorio global en GameState, podés preferirlo.
-        // return state.getPaisPorNombre(nombre);
         return null;
     }
 

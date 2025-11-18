@@ -364,7 +364,7 @@ public class PantallaJuego implements Screen {
         ciudadOculta.setScale(1.4f);
         spritesPaises.put("Ciudad Oculta", ciudadOculta);
 
-        Sprite laFraga = new Sprite(new Texture("lafraga.png"));
+        Sprite laFraga = new Sprite(new Texture("laFraga.png"));
         laFraga.setPosition(1880, 355);
         laFraga.setScale(1.5f);
         spritesPaises.put("La Fraga", laFraga);

@@ -72,7 +72,6 @@ public class ServerThread extends Thread {
 
         int index = findClientIndex(packet);
 
-        // ---- Handshake ----
         if ("Connect".equals(parts[0])) {
             if (index != -1) {
                 sendMessage("AlreadyConnected", packet.getAddress(), packet.getPort());
@@ -97,7 +96,6 @@ public class ServerThread extends Thread {
             return;
         }
 
-        // ---- Resto: requiere estar conectado ----
         if (index == -1) {
             sendMessage("NotConnected", packet.getAddress(), packet.getPort());
             return;
@@ -117,9 +115,6 @@ public class ServerThread extends Thread {
             }
 
             case "Attack": {
-                // Soporta:
-                //  - Attack:<from>:<to>
-                //  - Attack:<pid>:<from>:<to>
                 if (parts.length == 3) {
                     serverController.onAttack(client.getNum(), parts[1], parts[2]);
                 } else if (parts.length >= 4) {
@@ -132,39 +127,30 @@ public class ServerThread extends Thread {
             }
 
             case "Group": {
-                // Soporta:
-                //  - Group:<from>:<to>
-                //  - Group:<from>:<to>:<amount>
-                //  - Group:<pid>:<from>:<to>
-                //  - Group:<pid>:<from>:<to>:<amount>
                 int pid = client.getNum();
                 String from, to;
                 if (parts.length == 3) {
                     from = parts[1]; to = parts[2];
                 } else if (parts.length == 4) {
-                    // Ambiguo: o pid,from,to  o  from,to,amount
                     int maybePid = parseIntSafe(parts[1], Integer.MIN_VALUE);
                     if (maybePid != Integer.MIN_VALUE) {
                         pid  = maybePid;
                         from = parts[2]; to = parts[3];
                     } else {
                         from = parts[1]; to = parts[2];
-                        // amount ignorado por la interfaz actual
                     }
                 } else if (parts.length >= 5) {
                     pid  = parseIntSafe(parts[1], client.getNum());
                     from = parts[2]; to = parts[3];
-                    // amount ignorado por la interfaz actual
                 } else {
                     sendMessage("Error:Group-malformado", packet.getAddress(), packet.getPort());
                     break;
                 }
-                serverController.onGroup(pid, from, to); // ← SIN amount (matchea tu ServerController)
+                serverController.onGroup(pid, from, to);
                 break;
             }
 
             case "Personaje": {
-                // Personaje:<Nombre del personaje>
                 if (parts.length >= 2) {
                     String nombrePers = parts[1];
                     serverController.onSetPersonaje(client.getNum(), nombrePers);
@@ -227,11 +213,18 @@ public class ServerThread extends Thread {
         for (Client c : clients) sendMessage(message, c.getIp(), c.getPort());
     }
 
-    // ===== Helpers para tu DefaultServerController =====
-    public void sendTurn(int playerId)       { sendMessageToAll("Turn:" + playerId); }
-    public void sendPhase(String faseName)    { sendMessageToAll("Phase:" + faseName); }
-    public void sendPais(String name, int ownerId, int tropas) { sendMessageToAll("Pais:" + name + ":" + ownerId + ":" + tropas); }
-    public void sendInfo(String msg)          { sendMessageToAll("Info:" + msg); }
+    public void sendTurn(int playerId){
+        sendMessageToAll("Turn:" + playerId);
+    }
+    public void sendPhase(String faseName){
+        sendMessageToAll("Phase:" + faseName);
+    }
+    public void sendPais(String name, int ownerId, int tropas) {
+        sendMessageToAll("Pais:" + name + ":" + ownerId + ":" + tropas);
+    }
+    public void sendInfo(String msg){
+        sendMessageToAll("Info:" + msg);
+    }
 
     public void sendEndGame(int winnerId) {
         String msg = "EndGame:" + winnerId;
@@ -245,7 +238,6 @@ public class ServerThread extends Thread {
         }
     }
 
-    // ===== Lifecycle =====
     public void disconnectClients() {
         for (Client c : clients) sendMessage("Disconnect", c.getIp(), c.getPort());
         clients.clear();

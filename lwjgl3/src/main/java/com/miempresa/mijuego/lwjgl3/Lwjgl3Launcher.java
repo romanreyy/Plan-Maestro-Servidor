@@ -1,45 +1,30 @@
 package com.miempresa.mijuego.lwjgl3;
 
-import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
-import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
-import com.miempresa.mijuego.ui.MiJuegoPrincipal;
+import com.miempresa.mijuego.bussiness.DefaultServerController;
+import com.miempresa.mijuego.network.ServerThread;
 
-/** Launches the desktop (LWJGL3) application. */
 public class Lwjgl3Launcher {
     public static void main(String[] args) {
-        if (StartupHelper.startNewJvmIfRequired()) return; // This handles macOS support and helps on Windows.
-        createApplication();
-    }
+        // 1️⃣ Crear el controlador de lógica (sin IO todavía)
+        DefaultServerController controller = new DefaultServerController();
 
-    private static Lwjgl3Application createApplication() {
-        return new Lwjgl3Application(new MiJuegoPrincipal(), getDefaultConfiguration());
-    }
+        // 2️⃣ Crear el hilo de red y pasarle el controlador
+        ServerThread server = new ServerThread(controller);
 
-    private static Lwjgl3ApplicationConfiguration getDefaultConfiguration() {
-        Lwjgl3ApplicationConfiguration configuration = new Lwjgl3ApplicationConfiguration();
-        configuration.setTitle("PlanMaestroServidor");
-        //// Vsync limits the frames per second to what your hardware can display, and helps eliminate
-        //// screen tearing. This setting doesn't always work on Linux, so the line after is a safeguard.
-        configuration.useVsync(true);
-        //// Limits FPS to the refresh rate of the currently active monitor, plus 1 to try to match fractional
-        //// refresh rates. The Vsync setting above should limit the actual FPS to match the monitor.
-        configuration.setForegroundFPS(Lwjgl3ApplicationConfiguration.getDisplayMode().refreshRate + 1);
-        //// If you remove the above line and set Vsync to false, you can get unlimited FPS, which can be
-        //// useful for testing performance, but can also be very stressful to some hardware.
-        //// You may also need to configure GPU drivers to fully disable Vsync; this can cause screen tearing.
+        // 3️⃣ Inyectar el IO (server) dentro del controlador para que puedan comunicarse
+        controller.setIO(server);
 
-        configuration.setWindowedMode(640, 480);
-        //// You can change these files; they are in lwjgl3/src/main/resources/ .
-        //// They can also be loaded from the root of assets/ .
-        configuration.setWindowIcon("libgdx128.png", "libgdx64.png", "libgdx32.png", "libgdx16.png");
+        // 4️⃣ Iniciar el servidor
+        server.start();
 
-        //// This should improve compatibility with Windows machines with buggy OpenGL drivers, Macs
-        //// with Apple Silicon that have to emulate compatibility with OpenGL anyway, and more.
-        //// This uses the dependency `com.badlogicgames.gdx:gdx-lwjgl3-angle` to function.
-        //// You can choose to remove the following line and the mentioned dependency if you want; they
-        //// are not intended for games that use GL30 (which is compatibility with OpenGL ES 3.0).
-        configuration.setOpenGLEmulation(Lwjgl3ApplicationConfiguration.GLEmulation.ANGLE_GLES20, 0, 0);
+        System.out.println("🟢 [SERVER] Plan Maestro Server escuchando en puerto 5555...");
+        System.out.println("Esperando 3 jugadores...");
 
-        return configuration;
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                System.out.println("\nCerrando servidor...");
+                server.terminate();
+            } catch (Exception ignored) {}
+        }));
     }
 }
